@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Campus Food Delivery - Real-time Tracking Demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+<style>
+    :root { --primary:#ff6b35; --green:#27ae60; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',sans-serif; background:#f5f5f5; line-height:1.6; }
+    .container { max-width:1200px; margin:0 auto; padding:15px; }
+
+    header {
+        background:var(--primary);
+        color:white;
+        padding:1.3rem 1rem;
+        text-align:center;
+        position:relative;
+        min-height:70px;
+    }
+    .header-btn {
+        position:absolute;
+        top:15px;
+        padding:10px 20px;
+        background:rgba(0,0,0,0.3);
+        color:white;
+        border:none;
+        border-radius:8px;
+        font-size:15px;
+        cursor:pointer;
+    }
+    .header-btn:hover { background:rgba(0,0,0,0.5); }
+    #btnOrders { left:15px; }
+    #btnLogout { right:15px; }
+
+    .card { max-width:500px; margin:20px auto; background:white; border-radius:16px; box-shadow:0 8px 30px rgba(0,0,0,0.12); overflow:hidden; }
+    .login-box { max-width:400px; margin:90px auto; background:white; padding:45px; border-radius:16px; box-shadow:0 10px 40px rgba(0,0,0,0.1); text-align:center; }
+
+    input, button { width:100%; padding:15px; margin:10px 0; border-radius:10px; border:1px solid #ddd; font-size:16px; }
+    button { background:var(--primary); color:white; border:none; cursor:pointer; font-weight:bold; }
+    button:hover { opacity:0.92; }
+    .hidden { display:none; }
+
+    .menu-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:20px; padding:15px; }
+    .dish {
+        background:white;
+        border-radius:16px;
+        padding:20px;
+        text-align:center;
+        box-shadow:0 5px 18px rgba(0,0,0,0.08);
+        transition:transform 0.2s;
+    }
+    .dish:hover { transform:translateY(-5px); }
+    .dish-icon { font-size:48px; margin-bottom:15px; color:var(--primary); }
+    .dish-name { font-size:1.3em; font-weight:bold; margin:10px 0; }
+    .price { color:var(--primary); font-size:1.8em; font-weight:bold; margin:15px 0; }
+
+    .rider i { font-size:90px; color:var(--primary); animation:ride 2.4s infinite ease-in-out; }
+    @keyframes ride { 0%,100%{transform:translateX(-35px)} 50%{transform:translateX(35px)} }
+
+    .tracking-steps { padding:20px; }
+    .step { display:flex; align-items:center; margin:25px 0; font-size:17px; opacity:0.6; }
+    .step.active { opacity:1; font-weight:bold; }
+    .step.done { opacity:1; color:var(--green); }
+    .step-icon {
+        width:48px; height:48px; border-radius:50%; background:#ddd; color:white;
+        display:flex; align-items:center; justify-content:center; margin-right:18px; font-size:22px;
+    }
+    .step.active .step-icon, .step.done .step-icon { background:var(--primary); }
+    .step.done .step-icon { background:var(--green); }
+
+    .status-badge { padding:8px 16px; border-radius:30px; color:white; font-size:14px; font-weight:bold; }
+    .status-pending    { background:#f39c12; }
+    .status-preparing  { background:#3498db; }
+    .status-delivering { background:#9b59b6; }
+    .status-completed  { background:var(--green); }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Login Page -->
+  <div id="loginPage" class="login-box">
+    <h2>Campus Food Delivery</h2>
+    <p style="color:#666;margin:25px 0;">Real-time Order Tracking Demo</p>
+    <input type="text" id="username" placeholder="Username" value="Alex">
+    <input type="password" id="password" placeholder="Password" value="123">
+    <button onclick="login()">Log In</button>
+  </div>
+
+  <!-- Main App -->
+  <div id="appPage" class="card hidden">
+    <header>
+      <h1>Delicious Food Delivery</h1>
+      <button id="btnOrders" class="header-btn" onclick="showPage('orderHistoryPage')">My Orders</button>
+      <button id="btnLogout" class="header-btn" onclick="logout()">Log Out</button>
+    </header>
+
+    <div style="padding:20px;">
+      <h2>Menu</h2>
+      <div id="menu" class="menu-grid"></div>
+
+      <h2 style="margin-top:45px;">Cart <span id="cartCount" style="color:var(--primary)">(0)</span></h2>
+      <div id="cartItems"></div>
+      <div id="emptyCart" style="text-align:center;color:#999;padding:60px;font-size:18px;">Your cart is empty</div>
+      <div id="totalPrice" class="hidden" style="font-size:1.8em;text-align:right;padding:25px 0;color:var(--primary);"></div>
+      <button id="checkoutBtn" class="hidden" onclick="checkout()" style="padding:18px;font-size:18px;">Checkout</button>
+    </div>
+  </div>
+
+  <!-- Real-time Tracking -->
+  <div id="trackingPage" class="card hidden">
+    <div style="padding:30px;">
+      <h2 style="text-align:center;margin-bottom:20px;">Order Tracking</h2>
+      <div style="background:#f9f9f9;padding:22px;border-radius:14px;">
+        <p><strong>Order ID:</strong> <span id="trackingId"></span></p>
+        <p><strong>Total:</strong> $<span id="trackingTotal"></span></p>
+        <p><strong>Status:</strong> <span id="trackingStatus" class="status-badge status-pending">Pending</span></p>
+      </div>
+
+      <div class="rider" style="text-align:center;padding:40px 0;">
+        <i class="fas fa-motorcycle"></i>
+        <p style="margin-top:20px;font-size:21px;font-weight:bold;color:var(--primary);">Rider is on the way!</p>
+        <p style="font-size:19px;">Estimated time: <span id="eta">25</span> min</p>
+      </div>
+
+      <div class="tracking-steps">
+        <div class="step done">
+          <div class="step-icon"><i class="fas fa-check"></i></div>
+          <div>Order Placed</div>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-icon">2</div>
+          <div>Preparing Food</div>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-icon">3</div>
+          <div>Out for Delivery</div>
+        </div>
+        <div class="step" id="step4">
+          <div class="step-icon">4</div>
+          <div>Delivered - Enjoy!</div>
+        </div>
+      </div>
+
+      <button onclick="showPage('orderHistoryPage')" style="width:100%;padding:16px;margin-top:20px;background:#7f8c8d;color:white;border:none;border-radius:10px;font-size:16px;">Back to Orders</button>
+    </div>
+  </div>
+
+  <!-- Order History -->
+  <div id="orderHistoryPage" class="card hidden">
+    <div style="padding:30px;">
+      <h2>My Orders</h2>
+      <div id="orderList"></div>
+      <div id="noOrder" style="text-align:center;color:#999;padding:70px;font-size:18px;">No orders yet</div>
+      <button onclick="showPage('appPage')" style="width:100%;padding:16px;margin-top:20px;">Continue Shopping</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// 菜单数据（无图片，使用图标代替）
+const menuData = [
+  {id:1, name:"Spicy Hot Pot", price:36, icon:"fire"},
+  {id:2, name:"Braised Chicken Rice", price:23, icon:"drumstick-bite"},
+  {id:3, name:"Malatang", price:30, icon:"pepper-hot"},
+  {id:4, name:"Claypot Rice", price:38, icon:"bowl-rice"},
+  {id:5, name:"Fresh Fruit Bowl", price:19, icon:"apple-alt"},
+  {id:6, name:"Signature Milk Tea", price:14, icon:"coffee"},
+];
+
+let cart = JSON.parse(localStorage.getItem('foodCart')) || [];
+let orders = JSON.parse(localStorage.getItem('foodOrders')) || [];
+const cartCount = document.getElementById('cartCount');
+
+// 页面切换
+function showPage(id) {
+  document.querySelectorAll('.card,.login-box').forEach(e => e.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  if(id==='appPage') { renderMenu(); renderCart(); }
+  if(id==='orderHistoryPage') renderOrderHistory();
+}
+
+// 登录
+function login() {
+  showPage('appPage');
+}
+
+// 退出
+function logout() {
+  if(confirm('Log out?')) {
+    cart = [];
+    localStorage.removeItem('foodCart');
+    showPage('loginPage');
+  }
+}
+
+// 渲染菜单（无图片版）
+function renderMenu() {
+  document.getElementById('menu').innerHTML = menuData.map(d => `
+    <div class="dish">
+      <div class="dish-icon"><i class="fas fa-${d.icon}"></i></div>
+      <div class="dish-name">${d.name}</div>
+      <div class="price">$${d.price}</div>
+      <button onclick="addToCart(${d.id})" style="width:100%;padding:12px;margin-top:15px;background:var(--primary);color:white;border:none;border-radius:10px;font-size:16px;">
+        Add to Cart
+      </button>
+    </div>
+  `).join('');
+}
+
+// 购物车功能
+function addToCart(id) {
+  const dish = menuData.find(x => x.id === id);
+  const exist = cart.find(x => x.id === id);
+  if(exist) exist.qty++; 
+  else cart.push({...dish, qty:1});
+  localStorage.setItem('foodCart', JSON.stringify(cart));
+  renderCart();
+}
+
+function renderCart() {
+  const items = document.getElementById('cartItems');
+  const empty = document.getElementById('emptyCart');
+  const totalDiv = document.getElementById('totalPrice');
+  const btn = document.getElementById('checkoutBtn');
+
+  if(cart.length === 0) {
+    items.innerHTML = ''; 
+    empty.classList.remove('hidden');
+    totalDiv.classList.add('hidden'); 
+    btn.classList.add('hidden');
+    cartCount.textContent = '(0)';
+    return;
+  }
+  empty.classList.add('hidden');
+  cartCount.textContent = '(' + cart.reduce((a,x)=>a+x.qty,0) + ')';
+
+  items.innerHTML = cart.map(x => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:16px;background:#f8f9fa;border-radius:12px;margin:10px 0;">
+      <div><strong>${x.name}</strong> × ${x.qty}<br><small>$${x.price} each</small></div>
+      <div>
+        <button onclick="changeQty(${x.id},-1)" style="padding:8px 12px;background:#3498db;color:white;border:none;border-radius:6px;">−</button>
+        <span style="margin:0 15px;font-weight:bold;font-size:18px;">${x.qty}</span>
+        <button onclick="changeQty(${x.id},1)" style="padding:8px 12px;background:#2ecc71;color:white;border:none;border-radius:6px;">+</button>
+        <button onclick="removeFromCart(${x.id})" style="padding:8px 12px;background:#e74c3c;color:white;border:none;border-radius:6px;margin-left:8px;">Remove</button>
+      </div>
+    </div>
+  `).join('');
+
+  const total = cart.reduce((a,x)=>a + x.price * x.qty, 0);
+  totalDiv.innerHTML = `<strong>Total: $${total.toFixed(2)}</strong>`;
+  totalDiv.classList.remove('hidden');
+  btn.classList.remove('hidden');
+}
+
+function changeQty(id,delta) {
+  const item = cart.find(x=>x.id===id);
+  item.qty += delta;
+  if(item.qty <= 0) removeFromCart(id);
+  else { localStorage.setItem('foodCart',JSON.stringify(cart)); renderCart(); }
+}
+function removeFromCart(id) {
+  cart = cart.filter(x=>x.id!==id);
+  localStorage.setItem('foodCart',JSON.stringify(cart));
+  renderCart();
+}
+
+// 下单 & 实时跟踪
+function checkout() {
+  if(cart.length===0) return alert('Cart is empty!');
+  const total = cart.reduce((a,x)=>a + x.price*x.qty,0);
+  if(!confirm(`Total $${total.toFixed(2)} - Confirm order?`)) return;
+
+  const order = {
+    id: 'ORD' + Date.now().toString().slice(-8),
+    items: [...cart],
+    total,
+    time: new Date().toLocaleString(),
+    status: 'pending'
+  };
+  orders.unshift(order);
+  localStorage.setItem('foodOrders', JSON.stringify(orders));
+
+  cart = [];
+  localStorage.removeItem('foodCart');
+  renderCart();
+  startRealTimeTracking(order);
+  showPage('trackingPage');
+}
+
+function startRealTimeTracking(order) {
+  document.getElementById('trackingId').textContent = order.id;
+  document.getElementById('trackingTotal').textContent = order.total.toFixed(2);
+
+  let step = 1;
+  const statusText = ["Pending","Preparing","Out for Delivery","Delivered"];
+  const etaList = [25,18,10,0];
+
+  const timer = setInterval(() => {
+    step++;
+    if(step > 4) {
+      clearInterval(timer);
+      document.getElementById('eta').textContent = "0";
+      document.getElementById('trackingStatus').textContent = "Delivered";
+      document.getElementById('trackingStatus').className = "status-badge status-completed";
+      alert("Your food has arrived! Enjoy your meal!");
+      order.status = "completed";
+      localStorage.setItem('foodOrders',JSON.stringify(orders));
+      return;
+    }
+
+    document.getElementById('eta').textContent = etaList[step-1];
+    document.getElementById('trackingStatus').textContent = statusText[step-1];
+    document.getElementById('trackingStatus').className = `status-badge status-${['pending','preparing','delivering','completed'][step-1]}`;
+
+    for(let i=2; i<=4; i++) {
+      const s = document.getElementById('step'+i);
+      s.classList.toggle('done', i <= step);
+      s.classList.toggle('active', i === step);
+      if(i <= step) s.querySelector('.step-icon').innerHTML = '<i class="fas fa-check"></i>';
+    }
+  }, 8000);
+}
+
+function renderOrderHistory() {
+  const list = document.getElementById('orderList');
+  const no = document.getElementById('noOrder');
+  if(orders.length===0) {
+    no.classList.remove('hidden');
+    list.innerHTML='';
+    return;
+  }
+  no.classList.add('hidden');
+  list.innerHTML = orders.map(o=>`
+    <div style="background:#f8f9fa;padding:20px;border-radius:12px;margin:12px 0;">
+      <div style="display:flex;justify-content:space-between;">
+        <strong>${o.id}</strong>
+        <span class="status-badge status-${o.status==='completed'?'completed':'delivering'}">
+          ${o.status==='completed'?'Completed':'In Progress'}
+        </span>
+      </div>
+      <p style="color:#666;margin:10px 0;">${o.time}</p>
+      <p>${o.items.reduce((s,i)=>s+i.qty,0)} items · $${o.total.toFixed(2)}</p>
+    </div>
+  `).join('');
+}
+
+// 初始化
+showPage('loginPage');
+renderCart();
+</script>
+</body>
+</html>
